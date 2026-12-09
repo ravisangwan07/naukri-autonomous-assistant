@@ -1,0 +1,16 @@
+[Unit]
+Description=Naukri.com Autonomous Job Search & Evening Assistant
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ravi-sangwan/Desktop/AI-ML
+ExecStart=/home/ravi-sangwan/Desktop/AI-ML/.venv/bin/python -u /home/ravi-sangwan/Desktop/AI-ML/main.py
+Restart=on-failure
+RestartSec=30
+StandardOutput=append:/home/ravi-sangwan/Desktop/AI-ML/data/scheduler.log
+StandardError=append:/home/ravi-sangwan/Desktop/AI-ML/data/scheduler.log
+
+[Install]
+WantedBy=default.target

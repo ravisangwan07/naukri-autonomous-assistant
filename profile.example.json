@@ -1,0 +1,110 @@
+{
+  "candidate": {
+    "full_name": "Your Full Name",
+    "email": "you@example.com",
+    "phone": "+91-9999999999",
+    "current_location": "Bengaluru, India",
+    "total_experience_years": 2.5,
+    "experience_label": "2 Years 6 Months",
+    "current_ctc_lpa": 8.0,
+    "current_ctc_inr": 800000,
+    "expected_ctc_lpa": 12.0,
+    "expected_ctc_inr": 1200000,
+    "notice_period_days": 30,
+    "notice_period_negotiable_to_days": 15,
+    "naukri_notice_label": "15 Days or less",
+    "serving_notice_period": false,
+    "work_mode_preferences": [
+      "Hybrid",
+      "Remote",
+      "Full-time"
+    ],
+    "preferred_locations": [
+      "Remote",
+      "Bengaluru",
+      "Hyderabad",
+      "Delhi / NCR"
+    ],
+    "open_to_relocate": true,
+    "relocation_condition": "Describe relocation flexibility or compensation conditions.",
+    "skills": [
+      "Python",
+      "FastAPI",
+      "SQL",
+      "PostgreSQL",
+      "Docker",
+      "Machine Learning",
+      "Generative AI"
+    ],
+    "skill_experience": {
+      "Python": "2 Years 6 Months",
+      "FastAPI": "2 Years",
+      "PostgreSQL": "2 Years"
+    },
+    "default_years_for_listed_skills": 2,
+    "education": [
+      {
+        "degree": "B.Tech in Computer Science",
+        "institution": "Your University",
+        "duration": "2019 - 2023",
+        "mode": "Full Time"
+      }
+    ],
+    "resume_headline": "Backend & AI/ML Engineer | Python | FastAPI | PostgreSQL | Docker",
+    "resume_summary": "Brief professional summary.",
+    "full_resume_text": "Paste your complete resume text here so Gemini can accurately evaluate JDs and answer screening questions.",
+    "additional_facts": {
+      "work_authorization_india": "Yes, authorized to work in India",
+      "disability_status": "Do not have disability",
+      "career_break": "Have not taken"
+    }
+  },
+  "search": {
+    "keywords": [
+      "Python Backend Developer",
+      "FastAPI Developer",
+      "AI ML Engineer"
+    ],
+    "locations": [
+      "Bengaluru",
+      "Delhi / NCR",
+      "Remote"
+    ],
+    "experience_years": 2,
+    "freshness_days": 7,
+    "work_modes": [
+      "Hybrid",
+      "Remote"
+    ],
+    "include_recommended_jobs": true,
+    "dealbreakers": [
+      "unpaid"
+    ]
+  },
+  "limits": {
+    "daily_application_cap": 50,
+    "max_applies_per_run": 25,
+    "min_match_score": 75,
+    "min_delay_seconds": 3.0,
+    "max_delay_seconds": 8.0,
+    "max_consecutive_selector_failures": 3,
+    "dry_run_max_jobs": 5
+  },
+  "schedule": {
+    "timezone": "Asia/Kolkata",
+    "days_of_week": "mon-sat",
+    "profile_refresh_time": "09:45",
+    "daytime_runs": [
+      "10:00",
+      "11:00",
+      "12:00",
+      "13:00",
+      "14:00",
+      "15:00",
+      "16:00",
+      "17:00",
+      "18:00"
+    ],
+    "evening_briefing_time": "19:30"
+  }
+}
