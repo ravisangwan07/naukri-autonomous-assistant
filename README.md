@@ -49,8 +49,8 @@ An autonomous, safety-first job search assistant for **Naukri.com** powered by *
 
 ### 1. Clone & Install Dependencies
 ```bash
-git clone <YOUR_REPO_URL>
-cd <YOUR_REPO_FOLDER>
+git clone https://github.com/ravisangwan07/naukri-autonomous-assistant.git
+cd naukri-autonomous-assistant
 
 python3 -m venv .venv
 .venv/bin/pip install --upgrade pip
