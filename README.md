@@ -123,7 +123,7 @@ This keeps the scheduler running even if you close every terminal and restarts a
 Run from inside your project folder (automatically inserts your current directory path):
 ```bash
 mkdir -p ~/.config/systemd/user data
-sed "s|/home/ravi-sangwan/Desktop/AI-ML|$(pwd)|g" naukri-assistant.service > ~/.config/systemd/user/naukri-assistant.service
+sed "s|/home/ravi-sangwan/Desktop/AI-ML/naukri-autonomous-assistant|$(pwd)|g" naukri-assistant.service > ~/.config/systemd/user/naukri-assistant.service
 systemctl --user daemon-reload
 systemctl --user enable --now naukri-assistant.service
 ```

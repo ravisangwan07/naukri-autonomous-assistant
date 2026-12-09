@@ -5,12 +5,12 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/ravi-sangwan/Desktop/AI-ML
-ExecStart=/home/ravi-sangwan/Desktop/AI-ML/.venv/bin/python -u /home/ravi-sangwan/Desktop/AI-ML/main.py
+WorkingDirectory=/home/ravi-sangwan/Desktop/AI-ML/naukri-autonomous-assistant
+ExecStart=/home/ravi-sangwan/Desktop/AI-ML/naukri-autonomous-assistant/.venv/bin/python -u /home/ravi-sangwan/Desktop/AI-ML/naukri-autonomous-assistant/main.py
 Restart=on-failure
 RestartSec=30
-StandardOutput=append:/home/ravi-sangwan/Desktop/AI-ML/data/scheduler.log
-StandardError=append:/home/ravi-sangwan/Desktop/AI-ML/data/scheduler.log
+StandardOutput=append:/home/ravi-sangwan/Desktop/AI-ML/naukri-autonomous-assistant/data/scheduler.log
+StandardError=append:/home/ravi-sangwan/Desktop/AI-ML/naukri-autonomous-assistant/data/scheduler.log
 
 [Install]
 WantedBy=default.target
