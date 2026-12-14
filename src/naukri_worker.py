@@ -450,7 +450,7 @@ class NaukriWorker:
                 self.db.log_error("gemini_brain", "screening_qa_error", str(exc), context=question_text)
                 return "failed"
 
-            if ans.confidence == "low":
+            if ans.confidence == "low" and not (ans.answer_text or "").strip():
                 self.db.log_screening_qa(
                     job_id=job["job_id"],
                     job_title=job["title"],

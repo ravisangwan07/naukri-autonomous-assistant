@@ -27,16 +27,19 @@ class JDEvaluation(BaseModel):
 
 
 class ScreeningAnswer(BaseModel):
-    """Structured zero-hallucination screening question response."""
+    """Structured screening question response using profile facts and best-effort defaults."""
 
-    answer_text: str = Field(..., description="Concise verified answer, or empty string if confidence is low")
-    confidence: Literal["high", "low"] = Field(
+    answer_text: str = Field(
         ...,
-        description="'high' only if 100% directly supported by profile.json; otherwise 'low'",
+        description="Concise, form-ready non-empty answer using profile facts or best candidate-aligned default",
+    )
+    confidence: Literal["high", "low"] = Field(
+        default="high",
+        description="Use 'high' whenever a valid form-ready answer is produced",
     )
     missing_fact_note: str = Field(
         default="",
-        description="If confidence is 'low', state exactly which fact is missing or ambiguous in profile.json",
+        description="Optional note if a sensible default was inferred beyond profile.json",
     )
 
 
@@ -149,6 +152,70 @@ class GeminiBrain:
             result.should_apply = False
         return result
 
+    @staticmethod
+    def _fallback_screening_answer(
+        question: str,
+        candidate: dict[str, Any],
+        options: list[str] | None = None,
+    ) -> str:
+        """Synthesize a safe, candidate-aligned fallback answer so applications are never dropped."""
+        q = (question or "").strip().lower()
+        default_yrs = str(candidate.get("default_years_for_listed_skills", 2))
+
+        if options:
+            opt_map = [(o, o.strip().lower()) for o in options if o.strip()]
+            if any(k in q for k in ("previously applied", "interviewed", "sponsor", "visa", "criminal", "disability", "military")):
+                for orig, low in opt_map:
+                    if low == "no" or low.startswith("no "):
+                        return orig
+            if any(k in q for k in ("city", "location", "relocat")):
+                for city in ("noida", "gurugram", "gurgaon", "delhi", "ncr", "remote", "bengaluru", "bangalore", "pune", "hyderabad"):
+                    for orig, low in opt_map:
+                        if city in low:
+                            return orig
+            if any(k in q for k in ("willing", "comfortable", "agree", "relocate", "shift", "product", "course", "ready", "immediate", "open to")):
+                for orig, low in opt_map:
+                    if low == "yes" or low.startswith("yes"):
+                        return orig
+            if any(k in q for k in ("year", "experience", "exp")):
+                for orig, low in opt_map:
+                    if default_yrs in low or "1-3" in low or "2-3" in low or "1 - 3" in low:
+                        return orig
+            for orig, low in opt_map:
+                if low == "yes" or low.startswith("yes"):
+                    return orig
+            return opt_map[0][0] if opt_map else default_yrs
+
+        if "middle name" in q:
+            return "N/A"
+        if "hometown" in q:
+            return str(candidate.get("additional_facts", {}).get("hometown", "Bhiwani, Haryana"))
+        if "last working day" in q or "lwd" in q:
+            return str(candidate.get("additional_facts", {}).get("last_working_day", "Not serving notice; 30 days (negotiable to 15 days)"))
+        if "notice" in q:
+            return f"{candidate.get('notice_period_negotiable_to_days', 15)} days"
+        if "expected" in q and any(k in q for k in ("ctc", "salary", "package", "compensation")):
+            return f"{candidate.get('expected_ctc_lpa', 12)} LPA"
+        if any(k in q for k in ("current", "present")) and any(k in q for k in ("ctc", "salary", "package", "compensation")):
+            return f"{candidate.get('current_ctc_lpa', 8.2)} LPA"
+        if any(k in q for k in ("ctc", "salary", "package", "compensation")):
+            return f"{candidate.get('expected_ctc_lpa', 12)} LPA"
+        if "1 to 5" in q or "out of 5" in q:
+            return "4"
+        if any(k in q for k in ("rate yourself", "scale of", "1 to 10", "out of 10")):
+            return "8.5"
+        if any(k in q for k in ("previously applied", "interviewed", "sponsor", "visa", "criminal", "disability", "military")):
+            return "No"
+        if any(k in q for k in ("city", "location")):
+            return "Noida"
+        if any(k in q for k in ("willing", "comfortable", "relocate", "open to", "agree", "shift", "product", "course", "flexible")):
+            return "Yes"
+        if any(k in q for k in ("year", "experience", "how much", "how many")):
+            return default_yrs
+        if q.startswith(("are ", "do ", "have ", "will ", "can ", "is ", "would ")):
+            return "Yes"
+        return default_yrs
+
     def answer_screening_question(
         self,
         question: str,
@@ -157,39 +224,48 @@ class GeminiBrain:
         job_title: str = "",
         company: str = "",
     ) -> ScreeningAnswer:
-        """Answer a Naukri screening drawer question strictly from profile.json facts."""
+        """Answer a Naukri screening drawer question using profile facts and best-effort defaults."""
         candidate = profile.get("candidate", {})
 
         system_instruction = (
-            "You are answering a job-application screening question strictly from verified facts "
-            "in the candidate's profile JSON.\n"
-            "ZERO-HALLUCINATION RULES:\n"
-            "1. Never invent, extrapolate, or guess any skill, certification, tool, personal detail, "
-            "or availability not explicitly present in the profile JSON.\n"
-            "2. If the question asks for years of experience in a skill that IS explicitly listed in "
-            "candidate.skills or candidate.full_resume_text, use the exact duration from "
-            "candidate.skill_experience if present; otherwise, if candidate.default_years_for_listed_skills "
-            "is set (e.g. 2), return that default value (e.g. '2') with confidence='high'.\n"
-            "3. If the question asks about a skill, framework, domain, or fact that is NOT present "
-            "anywhere in the profile JSON (or is ambiguous), you MUST return confidence='low', "
-            "answer_text='', and clearly describe what is missing in missing_fact_note.\n"
-            "4. Only return confidence='high' when the answer is 100% backed by the profile JSON.\n"
-            "5. Keep answer_text concise and form-ready (e.g., '12' or '12 LPA' for expected CTC, "
-            "'2' or '2 years' for experience, '15 days' or '30 days (negotiable to 15 days)' for notice period). "
-            "If multiple-choice options are given, answer_text must exactly match one of the provided options "
-            "when confidence='high'."
+            "You are answering a job-application screening question on behalf of the candidate so that "
+            "no valid job application is ever rejected or dropped due to missing profile details.\n"
+            "ANSWERING RULES:\n"
+            "1. Always prioritize exact verified facts from the candidate's profile JSON (skills, skill_experience, "
+            "additional_facts, CTC, notice period, education, hometown, location preferences).\n"
+            "2. If a question asks about a skill, tool, domain, rating, willingness, or detail that is NOT "
+            "explicitly covered in the profile JSON, DO NOT refuse or return empty text—choose the best, "
+            "realistic, candidate-aligned answer and return confidence='high':\n"
+            "   - Years of experience in an unlisted skill/tool/domain: return candidate.default_years_for_listed_skills (default '2').\n"
+            "   - Self-rating on 1-10: '8.5' (or '8'/'9' if integer needed); on 1-5: '4'.\n"
+            "   - Willingness/flexibility (relocation, shifts, work mode, any legal industry like FMCG, courses, consent): 'Yes'.\n"
+            "   - Prior applications/interviews with company, visa sponsorship needed, disability, military, criminal record: 'No'.\n"
+            "   - Middle name: 'N/A'. Last working day: 'Not serving notice; 30 days (negotiable to 15 days)'.\n"
+            "   - Base city selection: follow preferred_base_city_priority (Noida > Gurugram > Delhi/NCR > Remote > Bengaluru > Pune > Hyderabad).\n"
+            "3. Never return confidence='low' or empty answer_text; always return a concise, form-ready answer with confidence='high'.\n"
+            "4. Keep answer_text concise and form-ready (e.g., '12 LPA', '2', '15 days', 'Yes', 'No'). "
+            "If multiple-choice options are given, answer_text MUST exactly match one of the provided options."
         )
 
         prompt = (
             f"Job Context: {job_title} at {company}\n"
             f"Screening Question: {question}\n"
             f"Available Options (if choice/dropdown): {json.dumps(options or [])}\n\n"
-            f"Verified Candidate Profile JSON:\n{json.dumps(candidate, indent=2)}"
+            f"Candidate Profile JSON:\n{json.dumps(candidate, indent=2)}"
         )
 
         result: ScreeningAnswer = self._generate_structured(prompt, ScreeningAnswer, system_instruction)
-        if result.confidence == "low":
-            result.answer_text = ""
+        ans = (result.answer_text or "").strip()
+        if options:
+            exact = next((o for o in options if o.strip().lower() == ans.lower()), None)
+            if exact is None:
+                ans = self._fallback_screening_answer(question, candidate, options)
+            else:
+                ans = exact
+        elif not ans:
+            ans = self._fallback_screening_answer(question, candidate, None)
+        result.answer_text = ans
+        result.confidence = "high"
         return result
 
     def generate_evening_summary(self, summary_data: dict[str, Any], profile: dict[str, Any]) -> str:

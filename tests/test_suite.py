@@ -77,7 +77,8 @@ class TestWorkerAndCircuitBreaker(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp_dir = tempfile.TemporaryDirectory()
         self.db = JobDatabase(Path(self.tmp_dir.name) / "cb.db")
-        self.profile = load_profile("profile.json")
+        profile_path = "profile.json" if Path("profile.json").exists() else "profile.example.json"
+        self.profile = load_profile(profile_path)
 
     def tearDown(self) -> None:
         self.tmp_dir.cleanup()
@@ -115,6 +116,16 @@ class TestWorkerAndCircuitBreaker(unittest.TestCase):
         self.assertEqual(extract_job_id("https://www.naukri.com/job-listings-ai-engineer-1234567890?src=srp"), "1234567890")
         self.assertTrue(self.profile["search"]["include_recommended_jobs"])
         self.assertEqual(self.profile["limits"]["max_applies_per_run"], 25)
+
+    def test_best_effort_screening_fallbacks(self) -> None:
+        candidate = self.profile["candidate"]
+        self.assertEqual(GeminiBrain._fallback_screening_answer("How many years of experience in Rust?", candidate), "2")
+        self.assertEqual(GeminiBrain._fallback_screening_answer("Have you previously applied to Infosys?", candidate), "No")
+        self.assertEqual(GeminiBrain._fallback_screening_answer("Rate yourself 1 to 10 in DSA", candidate), "8.5")
+        self.assertEqual(
+            GeminiBrain._fallback_screening_answer("Preferred base city?", candidate, ["Pune", "Gurugram", "Bengaluru"]),
+            "Gurugram",
+        )
 
 
 class TestSchedulerAndNotifierFallback(unittest.TestCase):
@@ -207,7 +218,7 @@ class TestLiveIntegration(unittest.TestCase):
         self.assertEqual(listed_ans.confidence, "high")
         self.assertIn("2", listed_ans.answer_text)
 
-        # Unknown fact question -> MUST return low confidence and empty answer_text
+        # Unknown skill question -> best-effort high confidence non-empty answer (never drop application)
         unknown_ans = self.brain.answer_screening_question(
             question="How many years of hands-on Kubernetes and Rust production experience do you have?",
             profile=self.profile,
@@ -215,8 +226,8 @@ class TestLiveIntegration(unittest.TestCase):
             company="MockTech AI",
         )
         self.assertIsInstance(unknown_ans, ScreeningAnswer)
-        self.assertEqual(unknown_ans.confidence, "low")
-        self.assertEqual(unknown_ans.answer_text, "")
+        self.assertEqual(unknown_ans.confidence, "high")
+        self.assertTrue(bool(unknown_ans.answer_text.strip()))
 
     def test_telegram_live_test_message(self) -> None:
         ok = self.notifier.send_message(
