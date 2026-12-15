@@ -757,6 +757,58 @@ class NaukriWorker:
             "results": results,
         }
 
+    @staticmethod
+    def _safe_click(locator: Any, timeout_ms: int = 5000) -> bool:
+        """Click an element, falling back to a DOM JS click if overlay backdrops intercept pointer events."""
+        try:
+            locator.scroll_into_view_if_needed(timeout=3000)
+        except Exception:
+            pass
+        try:
+            locator.click(timeout=timeout_ms)
+            return True
+        except Exception as exc:
+            logger.debug("Normal click intercepted/failed (%s); retrying JS click", exc)
+            try:
+                locator.evaluate("el => el.click()")
+                return True
+            except Exception as js_exc:
+                logger.warning("Click failed even after JS fallback: %s", js_exc)
+                return False
+
+    @staticmethod
+    def _dismiss_profile_overlays(page: Page) -> None:
+        """Dismiss or remove Naukri NPS/feedback modals (e.g. #ni-desktop-nps-profile) that block profile clicks."""
+        for sel in (
+            "#ni-desktop-nps-profile .crossIcon",
+            "#ni-desktop-nps-profile [class*='cross']",
+            "#ni-desktop-nps-profile button:has-text('Skip')",
+            "#ni-desktop-nps-profile button:has-text('Later')",
+            ".naukri-wdgt-section .crossIcon",
+            ".ltLayer .crossIcon",
+        ):
+            try:
+                loc = page.locator(sel).first
+                if loc.count() > 0 and loc.is_visible():
+                    loc.click(timeout=1500)
+                    time.sleep(0.5)
+            except Exception:
+                continue
+        try:
+            page.keyboard.press("Escape")
+        except Exception:
+            pass
+        try:
+            page.evaluate(
+                """() => {
+                    for (const sel of ['#ni-desktop-nps-profile', '.md__backdrop']) {
+                        document.querySelectorAll(sel).forEach(el => el.remove());
+                    }
+                }"""
+            )
+        except Exception:
+            pass
+
     def refresh_profile(self) -> dict[str, Any]:
         """Touch and re-save Naukri Resume Headline to refresh 'Profile last updated'."""
         logger.info("Refreshing Naukri profile timestamp at %s", NAUKRI_PROFILE_URL)
@@ -774,6 +826,8 @@ class NaukriWorker:
                     self.notifier.send_urgent_alert("Naukri Login Expired", msg)
                     return {"status": "session_expired", "reason": msg}
 
+                self._dismiss_profile_overlays(page)
+
                 edit_btn = self._first_visible(page, PROFILE_HEADLINE_EDIT_SELECTORS, timeout_ms=7000)
                 if edit_btn is None:
                     msg = "Could not locate Resume Headline edit button on profile page."
@@ -781,7 +835,11 @@ class NaukriWorker:
                     self.db.log_error("naukri_worker", "profile_refresh_selector_failure", msg)
                     return {"status": "failed", "reason": msg}
 
-                edit_btn.click()
+                if not self._safe_click(edit_btn):
+                    msg = "Failed clicking Resume Headline edit button."
+                    logger.warning(msg)
+                    self.db.log_error("naukri_worker", "profile_refresh_click_failure", msg)
+                    return {"status": "failed", "reason": msg}
                 human_delay(1.5, 3.0)
 
                 textarea = self._first_visible(page, PROFILE_HEADLINE_TEXTAREA_SELECTORS, timeout_ms=5000)
@@ -809,12 +867,21 @@ class NaukriWorker:
                     self.db.log_error("naukri_worker", "profile_refresh_selector_failure", msg)
                     return {"status": "failed", "reason": msg}
 
-                save_btn.click()
+                if not self._safe_click(save_btn):
+                    msg = "Failed clicking Save button in Resume Headline modal."
+                    logger.warning(msg)
+                    self.db.log_error("naukri_worker", "profile_refresh_click_failure", msg)
+                    return {"status": "failed", "reason": msg}
                 human_delay(2.5, 4.0)
 
                 self.db.set_state("last_profile_refresh_at", page.url)
                 logger.info("Naukri profile headline refreshed successfully (len=%d).", len(updated_text))
                 return {"status": "refreshed", "headline_length": len(updated_text)}
+            except Exception as exc:
+                msg = f"Profile refresh error: {exc}"
+                logger.warning(msg)
+                self.db.log_error("naukri_worker", "profile_refresh_error", str(exc))
+                return {"status": "failed", "reason": str(exc)}
             finally:
                 try:
                     context.close()

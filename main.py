@@ -115,7 +115,10 @@ def run_live_job_pass(skip_if_recent_or_slot_done: bool = True) -> None:
             and db.get_state("last_profile_refresh_date") != today_str
         ):
             logger.info("Running pending daily profile refresh (%s) before live pass.", refresh_time)
-            _do_profile_refresh(profile, db)
+            try:
+                _do_profile_refresh(profile, db)
+            except Exception as exc:
+                logger.exception("Pending profile refresh failed; continuing live job pass: %s", exc)
 
         latest_slot = get_latest_passed_slot(now_dt, schedule_cfg.get("daytime_runs", []))
 
@@ -205,8 +208,11 @@ def catch_up_missed_jobs(profile: dict[str, Any] | None = None, db: JobDatabase 
         and job_db.get_state("last_profile_refresh_date") != today_str
     ):
         logger.info("Catching up missed profile refresh (%s).", refresh_time)
-        run_profile_refresh(skip_if_done_today=True)
-        executed.append("profile_refresh")
+        try:
+            run_profile_refresh(skip_if_done_today=True)
+            executed.append("profile_refresh")
+        except Exception as exc:
+            logger.exception("Catch-up profile refresh failed; continuing: %s", exc)
 
     daytime_runs: list[str] = schedule_cfg.get("daytime_runs", [])
     briefing_time: str = schedule_cfg.get("evening_briefing_time", "19:30")
@@ -217,8 +223,11 @@ def catch_up_missed_jobs(profile: dict[str, Any] | None = None, db: JobDatabase 
         and job_db.get_state("last_live_slot_done") != f"{today_str}:{latest_slot}"
     ):
         logger.info("Catching up missed live job pass (latest slot %s).", latest_slot)
-        run_live_job_pass(skip_if_recent_or_slot_done=True)
-        executed.append("live_job_pass")
+        try:
+            run_live_job_pass(skip_if_recent_or_slot_done=True)
+            executed.append("live_job_pass")
+        except Exception as exc:
+            logger.exception("Catch-up live job pass failed: %s", exc)
 
     if (
         briefing_time
@@ -226,8 +235,11 @@ def catch_up_missed_jobs(profile: dict[str, Any] | None = None, db: JobDatabase 
         and job_db.get_state("last_briefing_date") != today_str
     ):
         logger.info("Catching up missed evening briefing (%s).", briefing_time)
-        run_evening_briefing(skip_if_done_today=True)
-        executed.append("evening_briefing")
+        try:
+            run_evening_briefing(skip_if_done_today=True)
+            executed.append("evening_briefing")
+        except Exception as exc:
+            logger.exception("Catch-up evening briefing failed: %s", exc)
 
     return executed
 
