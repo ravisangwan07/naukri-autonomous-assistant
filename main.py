@@ -11,9 +11,27 @@ from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from threading import TIMEOUT_MAX
+from apscheduler.schedulers.base import STATE_STOPPED
 from apscheduler.schedulers.blocking import BlockingScheduler
 from apscheduler.triggers.cron import CronTrigger
 from dotenv import load_dotenv
+
+
+class WakeSafeBlockingScheduler(BlockingScheduler):
+    """Cap sleep wait to 30s and wait briefly after OS resume so catch-up runs see network ready."""
+
+    def _main_loop(self) -> None:
+        wait_seconds = TIMEOUT_MAX
+        last_wall = time.time()
+        while self.state != STATE_STOPPED:
+            self._event.wait(min(wait_seconds, 30.0) if wait_seconds is not None else 30.0)
+            self._event.clear()
+            now_wall = time.time()
+            if now_wall - last_wall > 90.0:
+                time.sleep(12.0)
+            last_wall = time.time()
+            wait_seconds = self._process_jobs()
 
 from src.database import JobDatabase, current_ist_date
 from src.gemini_brain import GeminiBrain
@@ -244,8 +262,8 @@ def catch_up_missed_jobs(profile: dict[str, Any] | None = None, db: JobDatabase 
     return executed
 
 
-def build_scheduler(profile: dict[str, Any]) -> BlockingScheduler:
-    """Configure BlockingScheduler in Asia/Kolkata with wake-safe misfire grace times."""
+def build_scheduler(profile: dict[str, Any]) -> WakeSafeBlockingScheduler:
+    """Configure WakeSafeBlockingScheduler in Asia/Kolkata with wake-safe misfire grace times."""
     schedule_cfg = profile.get("schedule", {})
     tz_name = schedule_cfg.get("timezone", "Asia/Kolkata")
     days_of_week = schedule_cfg.get("days_of_week", "mon-sat")
@@ -256,7 +274,7 @@ def build_scheduler(profile: dict[str, Any]) -> BlockingScheduler:
     briefing_time: str = schedule_cfg.get("evening_briefing_time", "19:30")
     refresh_time: str | None = schedule_cfg.get("profile_refresh_time")
 
-    scheduler = BlockingScheduler(timezone=tz_name)
+    scheduler = WakeSafeBlockingScheduler(timezone=tz_name)
 
     if refresh_time:
         r_hour, r_min = refresh_time.split(":")

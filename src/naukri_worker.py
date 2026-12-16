@@ -628,6 +628,7 @@ class NaukriWorker:
                                 apply_type="external",
                                 status="skipped_external",
                                 reason="External company-site redirect skipped per safety rule",
+                                jd_snippet=jd_text,
                             )
                             continue
 
@@ -888,6 +889,60 @@ class NaukriWorker:
                 except Exception:
                     pass
 
+    def upload_profile_resume(self, pdf_path: Path | None = None) -> dict[str, Any]:
+        """Upload a fresh tailored PDF resume once to Naukri profile (Option A)."""
+        import subprocess
+        import tempfile
+
+        chosen = pdf_path
+        if chosen is None:
+            career_dir = Path(__file__).resolve().parents[2] / "career-ops-assistant"
+            py_bin = career_dir / ".venv/bin/python"
+            cli = career_dir / "resume_cli.py"
+            if py_bin.exists() and cli.exists():
+                tmp_jd = None
+                try:
+                    with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="utf-8", delete=False) as tf:
+                        tf.write("Full Stack Python Developer, FastAPI, Django, Generative AI, Machine Learning, PostgreSQL, Docker, Azure.")
+                        tmp_jd = Path(tf.name)
+                    proc = subprocess.run(
+                        [str(py_bin), str(cli), "--title", "Full Stack Python & AI/ML Engineer", "--company", "Naukri Global Profile", "--jd-file", str(tmp_jd)],
+                        capture_output=True, text=True, timeout=45, check=False,
+                    )
+                    if proc.returncode == 0:
+                        cand = Path((proc.stdout or "").strip().splitlines()[-1])
+                        if cand.exists():
+                            chosen = cand
+                finally:
+                    if tmp_jd and tmp_jd.exists():
+                        tmp_jd.unlink(missing_ok=True)
+        if chosen is None or not Path(chosen).exists():
+            return {"status": "failed", "reason": "No tailored PDF available to upload"}
+
+        with sync_playwright() as p:
+            context = self._launch_context(p, headless=self.headless)
+            page = context.pages[0] if context.pages else context.new_page()
+            try:
+                page.goto(NAUKRI_PROFILE_URL, wait_until="domcontentloaded", timeout=45000)
+                human_delay(self.min_delay, self.max_delay)
+                if "nlogin" in (page.url or "").lower():
+                    return {"status": "session_expired"}
+                self._dismiss_profile_overlays(page)
+                file_inp = page.locator("#attachCV, input[type='file'][accept*='pdf'], input[type='file']").first
+                if file_inp.count() == 0:
+                    return {"status": "failed", "reason": "Resume file input not found on Naukri profile"}
+                file_inp.set_input_files(str(chosen))
+                human_delay(3.0, 5.0)
+                logger.info("Uploaded updated Naukri profile resume: %s", chosen)
+                return {"status": "uploaded", "pdf_path": str(chosen)}
+            except Exception as exc:
+                return {"status": "failed", "reason": str(exc)}
+            finally:
+                try:
+                    context.close()
+                except Exception:
+                    pass
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Naukri Autonomous Job Worker")
@@ -896,6 +951,7 @@ def parse_args() -> argparse.Namespace:
     mode_group.add_argument("--dry-run", action="store_true", help="Evaluate live jobs without clicking Apply")
     mode_group.add_argument("--live", action="store_true", help="Evaluate and submit native Naukri applications")
     mode_group.add_argument("--refresh-profile", action="store_true", help="Refresh Naukri profile updated timestamp")
+    mode_group.add_argument("--update-resume", action="store_true", help="Upload a freshly tailored PDF resume to Naukri profile once")
     mode_group.add_argument("--resume", action="store_true", help="Clear circuit-breaker pause state and exit")
     parser.add_argument("--max-jobs", type=int, default=None, help="Optional cap on evaluated jobs for this run")
     parser.add_argument("--headed", action="store_true", help="Force headed browser during dry-run or live mode")
@@ -933,6 +989,11 @@ def main() -> None:
     if args.refresh_profile:
         worker = NaukriWorker(profile, db, brain=None, notifier=notifier, chrome_profile_dir=chrome_dir, headless=headless)
         print(json.dumps(worker.refresh_profile(), indent=2))
+        return
+
+    if args.update_resume:
+        worker = NaukriWorker(profile, db, brain=None, notifier=notifier, chrome_profile_dir=chrome_dir, headless=headless)
+        print(json.dumps(worker.upload_profile_resume(), indent=2))
         return
 
     brain = GeminiBrain()
