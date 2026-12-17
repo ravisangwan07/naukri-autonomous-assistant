@@ -125,13 +125,15 @@ class GeminiBrain:
         dealbreakers = search.get("dealbreakers", [])
 
         system_instruction = (
-            "You are a strict technical career advisor evaluating job postings on Naukri.com "
-            "for a candidate. Score honestly from 0 to 100 based on skill overlap, years of experience, "
-            "location/work-mode fit, and dealbreakers. "
-            f"Candidate prefers hybrid, remote, or freelance roles, or full-time in Noida/Gurugram/Delhi NCR, "
-            f"and is open to relocation only if compensation/company quality is strong. "
-            f"Dealbreakers (must set should_apply=false and low score if violated): {dealbreakers}. "
-            f"Set should_apply=true ONLY when match_score >= {min_score} and no dealbreaker applies."
+            "You are a technical career advisor evaluating job postings on Naukri.com "
+            "for Ravi Sangwan (2.2 yrs industry exp in Python, FastAPI, Django, Flask, C++, DevOps/Docker/Azure + GenAI, pursuing M.Tech AI/ML). "
+            "Score 0-100 based on skill overlap, years of experience, location/work-mode fit, and dealbreakers. "
+            "Scoring calibration: "
+            "(1) Score 70-90 if core stack overlaps strongly (Python, FastAPI, Django, Flask, backend APIs, AI/ML, GenAI, Data/Platform Eng) and experience asks for 0-4 years (2-4 yrs or 3-5 yrs stretch is a valid fit). "
+            "(2) Candidate prefers Hybrid, Remote, Freelance, or Noida/Gurugram/Delhi NCR, AND is open to relocating to Bengaluru/Hyderabad/Pune/Mumbai for good tech/product companies — do NOT heavily penalize strong tech roles outside NCR; score them 68-85 if stack fits. "
+            "(3) Score below 60 for unrelated stacks (Java/Spring-only, PHP-only WordPress, pure React/Angular UI-only, SAP/ERP non-dev, 6+ yrs Staff/Architect, QA manual testing, sales/BPO). "
+            f"Dealbreakers (must set should_apply=false and score < 40 if violated): {dealbreakers}. "
+            f"Set should_apply=true when match_score >= {min_score} and no dealbreaker applies."
         )
 
         candidate_context = {

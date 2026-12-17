@@ -152,8 +152,14 @@ def load_profile(profile_path: str | Path = "profile.json") -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def build_search_url(keyword: str, locations: list[str], experience: int | None, freshness_days: int | None) -> str:
-    """Build a Naukri job search URL with query parameters."""
+def build_search_url(
+    keyword: str,
+    locations: list[str],
+    experience: int | None,
+    freshness_days: int | None,
+    page_num: int = 1,
+) -> str:
+    """Build a Naukri job search URL with query parameters and optional pagination."""
     slug = re.sub(r"[^a-z0-9]+", "-", keyword.lower()).strip("-") or "software-developer"
     params: dict[str, str] = {"k": keyword}
     if locations:
@@ -162,7 +168,8 @@ def build_search_url(keyword: str, locations: list[str], experience: int | None,
         params["experience"] = str(experience)
     if freshness_days is not None:
         params["jobAge"] = str(freshness_days)
-    return f"https://www.naukri.com/{slug}-jobs?{urlencode(params)}"
+    suffix = f"-{page_num}" if page_num > 1 else ""
+    return f"https://www.naukri.com/{slug}-jobs{suffix}?{urlencode(params)}"
 
 
 def extract_job_id(url: str, raw_attr: str | None = None) -> str:
@@ -314,7 +321,7 @@ class NaukriWorker:
 
         if cards_locator is None:
             body_text = (page.locator("body").inner_text(timeout=3000) or "").lower()
-            if "no jobs found" in body_text or "0 jobs" in body_text:
+            if "no jobs found" in body_text or "0 jobs" in body_text or re.search(r"-jobs-\d+(?:\?|$)", search_url):
                 logger.info("Search returned 0 jobs for URL: %s", search_url)
                 return []
             self._record_selector_failure(f"No job cards matched selectors on {search_url}")
@@ -539,9 +546,14 @@ class NaukriWorker:
         freshness = search_cfg.get("freshness_days")
         include_recommended = bool(search_cfg.get("include_recommended_jobs", False))
 
-        search_urls = [build_search_url(keyword, locations, experience, freshness) for keyword in keywords]
+        search_urls = [build_search_url(keyword, locations, experience, freshness, page_num=1) for keyword in keywords]
         if include_recommended:
             search_urls.append(NAUKRI_RECOMMENDED_URL)
+        if mode == "live":
+            max_pages = int(search_cfg.get("max_pages_per_keyword", 3))
+            for pg in range(2, max_pages + 1):
+                for keyword in keywords:
+                    search_urls.append(build_search_url(keyword, locations, experience, freshness, page_num=pg))
 
         target_limit = max_jobs if max_jobs is not None else (self.dry_run_max_jobs if mode == "dry-run" else None)
         evaluated_count = 0
